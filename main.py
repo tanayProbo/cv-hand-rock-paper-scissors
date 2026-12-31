@@ -19,13 +19,18 @@ def _make_demo_frame(t: int, w: int = 640, h: int = 480) -> np.ndarray:
 
 
 def _open_source(args):
+    import os
     if args.demo:
         return None, None
     if args.input:
+        if not os.path.exists(args.input):
+            raise FileNotFoundError(f"Input path not found: {args.input}")
         img = cv2.imread(args.input)
         if img is not None:
             return None, img
         cap = cv2.VideoCapture(args.input)
+        if not cap.isOpened():
+            raise RuntimeError(f"Failed to open video input: {args.input}")
         return cap, None
     cap = cv2.VideoCapture(args.camera)
     return cap, None
@@ -96,7 +101,10 @@ def classify_fingers(roi):
     if cv2.contourArea(c) < 800:
         return 0, "ROCK", None
     hull = cv2.convexHull(c, returnPoints=False)
-    defects = cv2.convexityDefects(c, hull) if len(hull) > 3 else None
+    try:
+        defects = cv2.convexityDefects(c, hull) if len(hull) > 3 else None
+    except cv2.error:
+        defects = None
     count = 0
     if defects is not None:
         for i in range(defects.shape[0]):
@@ -119,7 +127,8 @@ def main():
 
     def process(frame, idx):
         h, w = frame.shape[:2]
-        x0, y0, x1, y1 = 40, 80, 280, 340
+        x0, y0 = min(40, w // 10), min(80, h // 6)
+        x1, y1 = min(280, max(x0 + 40, w - 20)), min(340, max(y0 + 40, h - 20))
         roi = frame[y0:y1, x0:x1]
         fingers, gesture, cnt = classify_fingers(roi)
         out = frame.copy()
@@ -128,7 +137,7 @@ def main():
         cv2.rectangle(out, (x0, y0), (x1, y1), (0, 255, 255), 2)
         cv2.putText(out, f"YOU: {gesture} ({fingers})", (x0, y0 - 12),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 255), 2)
-        cv2.putText(out, f"AI: {state['ai']}  [r] roll", (320, 140),
+        cv2.putText(out, f"AI: {state['ai']}  [r] roll", (min(320, x1 + 12), min(140, h - 20)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 180, 80), 2)
         return out
 
